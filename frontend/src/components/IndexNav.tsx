@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { NavIndex } from "../hooks/useNavIndex";
+import { getTree } from "../api/client";
 import { countItems, filterNav, sectionKeysContaining } from "../lib/index-nav";
 import type { NavSection } from "../lib/index-nav";
+import { ancestorDirs, roomLabel, toListing } from "../lib/room-nav";
+import type { RoomListing } from "../lib/room-nav";
 
 interface IndexNavProps {
   owner: string;
@@ -26,6 +29,26 @@ function loadOpen(owner: string, repo: string): Set<string> {
   return new Set();
 }
 
+const listingCache = new Map<string, Promise<RoomListing>>();
+
+function loadListing(owner: string, repo: string, dir: string): Promise<RoomListing> {
+  const key = `${owner}/${repo}/${dir}`;
+  let p = listingCache.get(key);
+  if (!p) {
+    p = getTree(owner, repo, dir).then((t) => toListing(dir, t.entries ?? []));
+    p.catch(() => listingCache.delete(key));
+    listingCache.set(key, p);
+  }
+  return p;
+}
+
+function openKeysFor(index: NavIndex, path: string): string[] {
+  return [
+    ...sectionKeysContaining(index.sections, path),
+    ...ancestorDirs(index.roomBase, path).map((d) => `dir:${d}`),
+  ];
+}
+
 function Chevron({ open }: { open: boolean }) {
   return (
     <svg
@@ -46,7 +69,7 @@ export function IndexNav({ owner, repo, index, currentPath, onNavigate }: IndexN
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Set<string>>(() => {
     const s = loadOpen(owner, repo);
-    for (const k of sectionKeysContaining(index.sections, currentPath)) s.add(k);
+    for (const k of openKeysFor(index, currentPath)) s.add(k);
     return s;
   });
 
@@ -54,7 +77,7 @@ export function IndexNav({ owner, repo, index, currentPath, onNavigate }: IndexN
   const [prevPath, setPrevPath] = useState(currentPath);
   if (prevPath !== currentPath) {
     setPrevPath(currentPath);
-    const keys = sectionKeysContaining(index.sections, currentPath);
+    const keys = openKeysFor(index, currentPath);
     if (keys.some((k) => !open.has(k))) setOpen(new Set([...open, ...keys]));
   }
 
@@ -63,6 +86,24 @@ export function IndexNav({ owner, repo, index, currentPath, onNavigate }: IndexN
       localStorage.setItem(storageKey(owner, repo), JSON.stringify([...open]));
     } catch {
       // storage unavailable
+    }
+  }, [open, owner, repo]);
+
+  // Lazily load the listing of every open room directory.
+  const [listings, setListings] = useState<Record<string, RoomListing | "error">>({});
+  const requested = useRef(new Set<string>());
+  useEffect(() => {
+    for (const key of open) {
+      if (!key.startsWith("dir:")) continue;
+      const dir = key.slice(4);
+      if (requested.current.has(dir)) continue;
+      requested.current.add(dir);
+      loadListing(owner, repo, dir)
+        .then((l) => setListings((prev) => ({ ...prev, [dir]: l })))
+        .catch(() => {
+          requested.current.delete(dir);
+          setListings((prev) => ({ ...prev, [dir]: "error" }));
+        });
     }
   }, [open, owner, repo]);
 
@@ -115,6 +156,64 @@ export function IndexNav({ owner, repo, index, currentPath, onNavigate }: IndexN
       })}
     </ul>
   );
+
+  const q = query.trim().toLowerCase();
+  const fileMatches = (f: { label: string; path: string }) =>
+    f.label.toLowerCase().includes(q) || f.path.toLowerCase().includes(q);
+  const dirMatches = (path: string, name: string): boolean => {
+    if (name.toLowerCase().includes(q)) return true;
+    const l = listings[path];
+    if (!l || l === "error") return false;
+    return l.files.some(fileMatches) || l.dirs.some((d) => dirMatches(d.path, d.name));
+  };
+
+  const renderDir = (d: { name: string; path: string }, depth: number, label: string) => {
+    if (filtering && !dirMatches(d.path, d.name)) return null;
+    const key = `dir:${d.path}`;
+    const listing = listings[d.path];
+    const loaded = listing && listing !== "error" ? listing : null;
+    const isOpen = open.has(key) || (filtering && !!loaded);
+    const nameHit = filtering && d.name.toLowerCase().includes(q);
+    const files = loaded ? (filtering && !nameHit ? loaded.files.filter(fileMatches) : loaded.files) : [];
+    return (
+      <li key={key}>
+        <button
+          type="button"
+          onClick={() => toggle(key)}
+          aria-expanded={isOpen}
+          className="flex w-full cursor-pointer items-center gap-1.5 rounded-md py-1 pr-2 text-left text-[13px] font-semibold leading-5 text-[#1f2328] hover:bg-[#eaeef2]"
+          style={{ paddingLeft: `${8 + depth * 12}px` }}
+        >
+          <span className="text-[#59636e]">
+            <Chevron open={isOpen} />
+          </span>
+          <span className="min-w-0 flex-1 truncate" title={d.path}>
+            {label}
+          </span>
+          {loaded && (
+            <span className="shrink-0 rounded-full bg-[#eaeef2] px-1.5 text-[11px] font-medium leading-4 text-[#59636e]">
+              {loaded.files.length + loaded.dirs.length}
+            </span>
+          )}
+        </button>
+        {isOpen && (
+          <>
+            {!listing && <p className="py-1 text-[12px] text-[#59636e]" style={{ paddingLeft: `${8 + depth * 12 + 18}px` }}>読み込み中…</p>}
+            {listing === "error" && <p className="py-1 text-[12px] text-red-600" style={{ paddingLeft: `${8 + depth * 12 + 18}px` }}>読み込み失敗</p>}
+            {loaded && loaded.dirs.length > 0 && (
+              <ul>{loaded.dirs.map((c) => renderDir(c, depth + 1, c.name))}</ul>
+            )}
+            {files.length > 0 && renderItems(files, depth)}
+          </>
+        )}
+      </li>
+    );
+  };
+
+  const rooms = index.rooms;
+  const roomFiles = filtering ? rooms.files.filter(fileMatches) : rooms.files;
+  const roomDirs = rooms.dirs.map((d) => renderDir(d, 0, roomLabel(d.name))).filter(Boolean);
+  const showRooms = roomFiles.length > 0 || roomDirs.length > 0;
 
   const renderSection = (s: NavSection, depth: number) => {
     const isOpen = filtering || open.has(s.key);
@@ -173,7 +272,14 @@ export function IndexNav({ owner, repo, index, currentPath, onNavigate }: IndexN
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {topItems.length > 0 && <div className="mb-1">{renderItems(topItems, -1)}</div>}
         <ul>{topSections.map((s) => renderSection(s, 0))}</ul>
-        {filtering && sections.length === 0 && (
+        {showRooms && (
+          <div className="mt-3 border-t border-[#d0d7de] pt-3">
+            <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#59636e]">部屋</p>
+            {roomFiles.length > 0 && renderItems(roomFiles, -1)}
+            <ul>{roomDirs}</ul>
+          </div>
+        )}
+        {filtering && sections.length === 0 && !showRooms && (
           <p className="px-2 py-4 text-[13px] text-[#59636e]">該当なし</p>
         )}
       </div>
