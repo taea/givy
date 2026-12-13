@@ -61,6 +61,7 @@ Located in `frontend/src/__tests__/`.
 | `comments.test.ts` | Comment key generation from repo/diff identifiers |
 | `comments.test.ts` | Prompt formatting (single file, all files) |
 | `code-viewer.test.ts` | Strip trailing newline (GitHub convention), language detection from file extension |
+| `index-nav.test.ts` | INDEX.md → sidebar category tree: heading nesting, relative link resolution, comment/fence skipping, filtering |
 
 ### 3. E2E Tests (Playwright) — Primary quality gate
 
