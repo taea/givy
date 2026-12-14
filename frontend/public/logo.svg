@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="15 0 197 80" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="15 0 205 80" fill="none">
   <style>
     .logo-fill { fill: #374151; }
     .logo-stroke { stroke: #374151; }
@@ -17,5 +17,5 @@
   <rect x="19" y="63" width="5" height="10" rx="1" class="logo-fill"/>
   <rect x="44" y="63" width="5" height="10" rx="1" class="logo-fill"/>
   <!-- Text "Andon" -->
-  <text x="80" y="54" class="logo-fill" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="42" font-weight="700" letter-spacing="-0.5">Andon</text>
+  <text x="80" y="54" class="logo-fill" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="42" font-weight="700" letter-spacing="1.5">Andon</text>
 </svg>
