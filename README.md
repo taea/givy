@@ -1,19 +1,22 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="givy" width="300" />
+  <img src="assets/logo.svg" alt="andon" width="300" />
 </p>
 
 A local GitHub-like git viewer with a web UI. Browse repositories, view files with syntax highlighting and markdown rendering, compare branches, and review diffs with inline comments.
 
 > [!NOTE]
-> **This is taea's fork of [hokaccha/givy](https://github.com/hokaccha/givy)**, tuned for reading a Markdown-heavy memory repository (a personal wiki written by AI agents) in a narrow side pane.
+> **andon** (行灯, a paper lantern you read by at night) **is taea's fork of [hokaccha/givy](https://github.com/hokaccha/givy)**, tuned for reading a Markdown-heavy memory repository (a personal wiki written by AI agents) in a narrow side pane.
 > See [About this fork](#about-this-fork) for what differs from upstream.
 
 ## About this fork
+
+The fork goes by **andon** in the UI (logo, favicon, page titles). The binary, the CLI (`givy serve`, `givy open`), environment variables and URLs keep the `givy` name, so existing links and the LaunchAgent keep working and upstream merges stay simple.
 
 ### What's different
 
 - **INDEX.md category sidebar** — If a repository has `wiki/INDEX.md` or `memory/wiki/INDEX.md`, every page gets a left sidebar built from it: headings become collapsible categories, relative links become entries. It is a navigation by *meaning* instead of by directory. The sidebar has a filter box, highlights the current file and opens its category, and turns into a drawer (header ☰ button) on narrow screens. Repositories without an index are unaffected.
 - **Rooms** — Below the INDEX.md categories, the directories next to the index directory (e.g. `memory/sujigaki`, `memory/engawa`) are listed as "rooms". Files are shown newest first (date-prefixed names sort descending) and each room is loaded lazily when opened.
+- **andon branding** — A lantern logo and favicon, and "andon" in page titles.
 - **Japanese typography** — Markdown is set with a 1.9 line height, light tracking, strict line breaking (`line-break: strict`), `text-spacing-trim` and `text-autospace` (space between Japanese and Latin), and proportional metrics (`palt`) for headings. The font stack stays github-markdown-css's default. The page is `lang="ja"`.
 
 The changes live in the frontend only (`frontend/src/lib/index-nav.ts`, `lib/room-nav.ts`, `hooks/useNavIndex.ts`, `components/IndexNav.tsx`, `components/Layout.tsx`, `index.css`); the Go server is untouched, which keeps upstream merges easy.
