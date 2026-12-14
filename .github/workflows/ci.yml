@@ -60,7 +60,7 @@ jobs:
       - uses: golangci/golangci-lint-action@v7
 
   test-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.58 doesn't support ubuntu 26.04 (ubuntu-latest) yet
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
