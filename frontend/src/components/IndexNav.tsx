@@ -42,6 +42,20 @@ function loadListing(owner: string, repo: string, dir: string): Promise<RoomList
   return p;
 }
 
+/** Runs `fn` over `items` with at most `limit` calls in flight. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 function openKeysFor(index: NavIndex, path: string): string[] {
   return [
     ...sectionKeysContaining(index.sections, path),
@@ -113,6 +127,51 @@ export function IndexNav({ owner, repo, index, currentPath, onNavigate }: IndexN
   }, [currentPath]);
 
   const filtering = query.trim() !== "";
+
+  // When the filter is first used, walk every room so that files in rooms
+  // that were never opened can be found too. Listings are fetched level by
+  // level and committed once per level to keep re-renders few.
+  const [crawlDone, setCrawlDone] = useState(false);
+  const crawlStarted = useRef(false);
+  const roomDirs0 = index.rooms.dirs;
+  useEffect(() => {
+    if (!filtering || crawlStarted.current) return;
+    crawlStarted.current = true;
+    let alive = true;
+    let finished = false;
+    (async () => {
+      let level = roomDirs0.map((d) => d.path);
+      while (level.length > 0) {
+        const results = await mapLimit(level, 8, async (dir) => {
+          try {
+            return [dir, await loadListing(owner, repo, dir)] as const;
+          } catch {
+            return [dir, "error"] as const;
+          }
+        });
+        if (!alive) return;
+        const patch: Record<string, RoomListing | "error"> = {};
+        const nextLevel: string[] = [];
+        for (const [dir, l] of results) {
+          patch[dir] = l;
+          if (l !== "error") {
+            requested.current.add(dir);
+            nextLevel.push(...l.dirs.map((d) => d.path));
+          }
+        }
+        setListings((prev) => ({ ...prev, ...patch }));
+        level = nextLevel;
+      }
+      finished = true;
+      setCrawlDone(true);
+    })();
+    return () => {
+      alive = false;
+      // Let a later filter resume an interrupted walk (fetched listings stay cached).
+      if (!finished) crawlStarted.current = false;
+    };
+  }, [filtering, owner, repo, roomDirs0]);
+  const crawling = filtering && !crawlDone;
   const sections = useMemo(() => filterNav(index.sections, query), [index.sections, query]);
 
   // A single h1 root is shown as the sidebar title rather than a category.
@@ -251,15 +310,6 @@ export function IndexNav({ owner, repo, index, currentPath, onNavigate }: IndexN
   return (
     <nav aria-label="Index" className="flex h-full flex-col">
       <div className="border-b border-[#d0d7de] px-3 pb-3 pt-3">
-        <Link
-          to={`/${owner}/${repo}/blob/${index.path}`}
-          onClick={onNavigate}
-          className={`mb-2 block truncate text-sm font-bold ${
-            currentPath === index.path ? "text-[#0969da]" : "text-[#1f2328] hover:text-[#0969da]"
-          }`}
-        >
-          {rootTitle}
-        </Link>
         <input
           type="search"
           value={query}
@@ -271,18 +321,30 @@ export function IndexNav({ owner, repo, index, currentPath, onNavigate }: IndexN
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {(topItems.length > 0 || topSections.length > 0) && (
-          <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#59636e]">棚</p>
+          <Link
+            to={`/${owner}/${repo}/blob/${index.path}`}
+            onClick={onNavigate}
+            title={`${rootTitle}（${index.path}）`}
+            className={`block px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider ${
+              currentPath === index.path ? "text-[#0969da]" : "text-[#59636e] hover:text-[#0969da]"
+            }`}
+          >
+            棚
+          </Link>
         )}
         {topItems.length > 0 && <div className="mb-1">{renderItems(topItems, -1)}</div>}
         <ul>{topSections.map((s) => renderSection(s, 0))}</ul>
         {showRooms && (
-          <div className="mt-3 border-t border-[#d0d7de] pt-3">
+          <div className={topItems.length > 0 || topSections.length > 0 ? "mt-3 border-t border-[#d0d7de] pt-3" : ""}>
             <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#59636e]">部屋</p>
             {roomFiles.length > 0 && renderItems(roomFiles, -1)}
             <ul>{roomDirs}</ul>
           </div>
         )}
-        {filtering && sections.length === 0 && !showRooms && (
+        {crawling && (
+          <p className="px-2 py-2 text-[12px] text-[#59636e]">部屋を探してる…</p>
+        )}
+        {filtering && !crawling && sections.length === 0 && !showRooms && (
           <p className="px-2 py-4 text-[13px] text-[#59636e]">該当なし</p>
         )}
       </div>

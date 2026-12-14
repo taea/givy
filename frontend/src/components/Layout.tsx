@@ -72,7 +72,7 @@ export function Layout({ children }: LayoutProps) {
             <img src="/logo.svg" alt="Andon" className="h-9" />
           </Link>
           {owner && repo && (
-            <Link to={`/${owner}/${repo}`} className="text-base font-semibold text-gray-700 hover:text-gray-900">
+            <Link to={`/${owner}/${repo}`} className="text-base font-normal text-gray-600 hover:text-gray-900">
               {owner} <span className="text-gray-400">/</span> {repo}
             </Link>
           )}
