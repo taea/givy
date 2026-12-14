@@ -8,7 +8,7 @@
 html .markdown-body {
   font-size: 15.5px;
   line-height: 1.9;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.015em;
   font-feature-settings: normal;
   /* Kinsoku: stricter line-break rules, never split inside words except URLs. */
   line-break: strict;
