@@ -1,0 +1,101 @@
+name: Sync upstream
+
+# Opens a pull request whenever hokaccha/givy has commits that this fork does
+# not. If the merge is clean the PR carries the merge commit; if it conflicts,
+# the PR points at upstream/main directly so GitHub shows the conflicts to
+# resolve. Older sync PRs are closed when a newer one supersedes them.
+#
+# Requires the repository setting
+#   Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests"
+# Note: PRs opened with GITHUB_TOKEN do not trigger the CI workflow; close and
+# reopen the PR (or push to it) to run CI.
+
+on:
+  schedule:
+    - cron: "0 0 * * *" # daily, 09:00 JST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      UPSTREAM_REPO: hokaccha/givy
+      UPSTREAM_BRANCH: main
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch --no-tags upstream "${UPSTREAM_BRANCH}"
+
+      - name: Check for new upstream commits
+        id: check
+        run: |
+          if git merge-base --is-ancestor "upstream/${UPSTREAM_BRANCH}" HEAD; then
+            echo "Fork already contains upstream/${UPSTREAM_BRANCH}."
+            echo "behind=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sha=$(git rev-parse --short=8 "upstream/${UPSTREAM_BRANCH}")
+          echo "behind=true" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "branch=sync/upstream-${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if this upstream commit already has a sync branch
+        id: exists
+        if: steps.check.outputs.behind == 'true'
+        run: |
+          if git ls-remote --exit-code origin "refs/heads/${{ steps.check.outputs.branch }}" >/dev/null; then
+            echo "Sync branch already exists."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge and open pull request
+        if: steps.check.outputs.behind == 'true' && steps.exists.outputs.exists == 'false'
+        run: |
+          set -euo pipefail
+          branch="${{ steps.check.outputs.branch }}"
+          sha="${{ steps.check.outputs.sha }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          commits=$(git log --oneline --no-merges "HEAD..upstream/${UPSTREAM_BRANCH}")
+
+          git switch -c "${branch}"
+          if git merge --no-edit "upstream/${UPSTREAM_BRANCH}"; then
+            status="The merge is clean. Review, run \`scripts/install-local.sh\` locally if you like, and merge."
+          else
+            git merge --abort
+            git reset --hard "upstream/${UPSTREAM_BRANCH}"
+            status="**The merge conflicts** with this fork's changes. Resolve the conflicts in this PR (or locally with \`git merge upstream/main\`) before merging."
+          fi
+          git push origin "${branch}"
+
+          body=$(printf '%s\n\n%s\n\n```\n%s\n```\n' \
+            "New commits from [${UPSTREAM_REPO}](https://github.com/${UPSTREAM_REPO}) \`${UPSTREAM_BRANCH}\` (up to \`${sha}\`)." \
+            "${status}" \
+            "${commits}")
+          new_pr=$(gh pr create --base main --head "${branch}" \
+            --title "Sync upstream ${UPSTREAM_REPO} (${sha})" --body "${body}")
+          echo "Opened ${new_pr}"
+
+          # Close older sync PRs superseded by this one.
+          gh pr list --state open --json number,headRefName \
+            --jq ".[] | select(.headRefName | startswith(\"sync/upstream-\")) | select(.headRefName != \"${branch}\") | .number" |
+          while read -r n; do
+            gh pr close "$n" --delete-branch --comment "Superseded by ${new_pr}"
+          done

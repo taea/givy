@@ -4,6 +4,42 @@
 
 A local GitHub-like git viewer with a web UI. Browse repositories, view files with syntax highlighting and markdown rendering, compare branches, and review diffs with inline comments.
 
+> [!NOTE]
+> **This is taea's fork of [hokaccha/givy](https://github.com/hokaccha/givy)**, tuned for reading a Markdown-heavy memory repository (a personal wiki written by AI agents) in a narrow side pane.
+> See [About this fork](#about-this-fork) for what differs from upstream.
+
+## About this fork
+
+### What's different
+
+- **INDEX.md category sidebar** — If a repository has `wiki/INDEX.md` or `memory/wiki/INDEX.md`, every page gets a left sidebar built from it: headings become collapsible categories, relative links become entries. It is a navigation by *meaning* instead of by directory. The sidebar has a filter box, highlights the current file and opens its category, and turns into a drawer (header ☰ button) on narrow screens. Repositories without an index are unaffected.
+- **Rooms** — Below the INDEX.md categories, the directories next to the index directory (e.g. `memory/sujigaki`, `memory/engawa`) are listed as "rooms". Files are shown newest first (date-prefixed names sort descending) and each room is loaded lazily when opened.
+- **Japanese typography** — Markdown is set with a 1.9 line height, light tracking, strict line breaking (`line-break: strict`), `text-spacing-trim` and `text-autospace` (space between Japanese and Latin), and proportional metrics (`palt`) for headings. The font stack stays github-markdown-css's default. The page is `lang="ja"`.
+
+The changes live in the frontend only (`frontend/src/lib/index-nav.ts`, `lib/room-nav.ts`, `hooks/useNavIndex.ts`, `components/IndexNav.tsx`, `components/Layout.tsx`, `index.css`); the Go server is untouched, which keeps upstream merges easy.
+
+### Install / update locally
+
+```bash
+scripts/install-local.sh
+```
+
+Builds with the toolchain from `.mise.toml` (via `mise exec` if available), installs to `~/.local/bin/givy` (the previous binary is kept as `givy.prev`), ad-hoc signs it on macOS, and restarts the `jp.taea.givy` LaunchAgent with a health check. Override with `VERSION`, `GIVY_INSTALL_DIR`, `GIVY_LAUNCH_LABEL`, `GIVY_PORT`.
+
+### Releases
+
+Tags of the form `vX.Y.Z-taea.N` (upstream version + fork revision) trigger the release workflow, which publishes binaries for linux/darwin × amd64/arm64 on [this fork's releases](https://github.com/taea/givy/releases).
+
+### Following upstream
+
+The [Sync upstream](.github/workflows/sync-upstream.yml) workflow runs daily (and on demand from the Actions tab). When hokaccha/givy has new commits it opens a `sync/upstream-<sha>` pull request — with the merge already done if it is clean, or pointing at upstream so GitHub shows the conflicts if not. Older sync PRs are closed automatically. PRs opened by the workflow don't trigger CI by themselves; push to the PR or close/reopen it to run CI.
+
+Manual sync:
+
+```bash
+git fetch upstream && git merge upstream/main
+```
+
 ## Features
 
 - **Repository browsing** — Scan a directory for `<owner>/<repo>/.git` repos, search by name
