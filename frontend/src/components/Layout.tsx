@@ -69,7 +69,7 @@ export function Layout({ children }: LayoutProps) {
             </button>
           )}
           <Link to="/" className="hover:opacity-80">
-            <img src="/logo.svg" alt="andon" className="h-9" />
+            <img src="/logo.svg" alt="Andon" className="h-9" />
           </Link>
           {owner && repo && (
             <Link to={`/${owner}/${repo}`} className="text-base font-semibold text-gray-700 hover:text-gray-900">
