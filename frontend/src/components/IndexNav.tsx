@@ -29,6 +29,8 @@ function loadOpen(owner: string, repo: string): Set<string> {
   return new Set();
 }
 
+const MAX_CRAWL_DEPTH = 12;
+
 const listingCache = new Map<string, Promise<RoomListing>>();
 
 function loadListing(owner: string, repo: string, dir: string): Promise<RoomListing> {
@@ -141,7 +143,8 @@ export function IndexNav({ owner, repo, index, currentPath, onNavigate }: IndexN
     let finished = false;
     (async () => {
       let level = roomDirs0.map((d) => d.path);
-      while (level.length > 0) {
+      // Symlinked directories can form cycles, so cap how deep the walk goes.
+      for (let depth = 0; level.length > 0 && depth < MAX_CRAWL_DEPTH; depth++) {
         const results = await mapLimit(level, 8, async (dir) => {
           try {
             return [dir, await loadListing(owner, repo, dir)] as const;

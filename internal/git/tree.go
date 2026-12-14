@@ -124,7 +124,16 @@ func ListDir(repoPath, subPath string) ([]TreeEntry, error) {
 		mode := "100644"
 		var size int64
 
-		if de.IsDir() {
+		isDir := de.IsDir()
+		if !isDir && de.Type()&os.ModeSymlink != 0 {
+			// ReadDir reports a symlink as itself; follow it so a link to a
+			// directory is listed as one (reading through it already works).
+			if target, err := os.Stat(filepath.Join(dir, de.Name())); err == nil && target.IsDir() {
+				isDir = true
+			}
+		}
+
+		if isDir {
 			entryType = "tree"
 			mode = "040000"
 		} else {

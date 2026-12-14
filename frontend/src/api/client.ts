@@ -95,13 +95,21 @@ export function listBranches(owner: string, repo: string): Promise<Branch[]> {
   return fetchJSON<Branch[]>(`/repos/${owner}/${repo}/branches`);
 }
 
+/** Percent-encodes each segment so names with `%`, `(`, `#`, `?` etc. reach the server intact. */
+function encodePath(path: string): string {
+  // encodeURIComponent leaves !'()* alone; an unbalanced "(" makes the server 404.
+  const enc = (seg: string) =>
+    encodeURIComponent(seg).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return path.split("/").map(enc).join("/");
+}
+
 export function getTree(owner: string, repo: string, path?: string): Promise<TreeResponse> {
-  const p = path ? `/${path}` : "";
+  const p = path ? `/${encodePath(path)}` : "";
   return fetchJSON<TreeResponse>(`/repos/${owner}/${repo}/tree${p}`);
 }
 
 export function getBlob(owner: string, repo: string, path: string): Promise<BlobResponse> {
-  return fetchJSON<BlobResponse>(`/repos/${owner}/${repo}/blob/${path}`);
+  return fetchJSON<BlobResponse>(`/repos/${owner}/${repo}/blob/${encodePath(path)}`);
 }
 
 export function getCompare(
