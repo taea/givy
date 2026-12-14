@@ -6,6 +6,10 @@
  * so they win over github-markdown-css, which is imported later.
  */
 html .markdown-body {
+  /* github-markdown-css's stack lists "Noto Sans", which can pull in Noto Sans JP
+     for Japanese when it is installed; name Hiragino first instead. */
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+    "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   font-size: 15.5px;
   line-height: 1.9;
   letter-spacing: 0.015em;
